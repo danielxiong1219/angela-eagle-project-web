@@ -1,3 +1,17 @@
+/**
+ * init-db.js — 首次初始化数据库
+ *
+ * 用途: 全新项目第一次使用时运行，创建 users 和 posts 两张基础表 + 测试用户。
+ * 运行时机: 仅需运行一次，在你 clone 项目后、或删除了 pet-rescue.db 后。
+ *
+ * 如果你已有 pet-rescue.db 但需要升级表结构，请运行:
+ *   node migrate-db.js
+ *
+ * 用法:
+ *   node init-db.js          # 直接运行
+ *   npm run init-db          # 通过 npm script
+ */
+
 const sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcryptjs');
 const path = require('path');

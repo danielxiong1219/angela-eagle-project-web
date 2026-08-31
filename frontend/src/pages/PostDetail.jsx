@@ -1,322 +1,191 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Card, Tag, Button, Image, Popconfirm, message, Spin, Modal, Form, Input, Select
-} from 'antd';
-import {
-  EnvironmentOutlined, PhoneOutlined, ClockCircleOutlined,
-  UserOutlined, EditOutlined, DeleteOutlined, CheckCircleOutlined
-} from '@ant-design/icons';
-import { useParams, useNavigate } from 'react-router-dom';
-import api from '../utils/api';
-import { getUser, isLoggedIn } from '../utils/auth';
+import React, { useState, useEffect, useContext } from 'react';
+import { useParams } from 'react-router-dom';
+import { Card, Spin, Tag, Descriptions, Button, message, Input, List, Avatar } from 'antd';
+import { HeartOutlined, ShareAltOutlined, SendOutlined, UserOutlined } from '@ant-design/icons';
+import AuthContext from '../contexts/AuthContext';
+import api from '../services/api';
 
-const { Option } = Select;
 const { TextArea } = Input;
-
-const statusColors = {
-  '待救助': 'red',
-  '已救助': 'green',
-  '已领养': 'blue',
-};
-
-const petTypeEmojis = {
-  '狗狗': '🐶',
-  '猫咪': '🐱',
-  '其他': '🐾',
-};
 
 const PostDetail = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editLoading, setEditLoading] = useState(false);
-  const [statusLoading, setStatusLoading] = useState(false);
-  const [form] = Form.useForm();
-  const currentUser = getUser();
+  const [comments, setComments] = useState([]);
+  const [newComment, setNewComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { user } = useContext(AuthContext);
+
+  useEffect(() => {
+    fetchPost();
+  }, [id]);
 
   const fetchPost = async () => {
     setLoading(true);
     try {
       const res = await api.get(`/posts/${id}`);
       setPost(res.data.post);
+      fetchComments();
     } catch (err) {
-      message.error('帖子不存在或已被删除');
-      navigate('/');
+      console.error('Failed to fetch post:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchPost();
-  }, [id]);
-
-  const isOwner = isLoggedIn() && currentUser?.id === post?.user_id;
-
-  const handleDelete = async () => {
+  const fetchComments = async () => {
     try {
-      await api.delete(`/posts/${id}`);
-      message.success('帖子已删除');
-      navigate('/');
+      const res = await api.get(`/comments/post/${id}`);
+      setComments(res.data.comments);
     } catch (err) {
-      message.error(err.response?.data?.message || '删除失败');
+      console.error('Failed to fetch comments:', err);
     }
   };
 
-  const handleStatusChange = async (newStatus) => {
-    setStatusLoading(true);
-    try {
-      await api.put(`/posts/${id}/status`, { status: newStatus });
-      message.success('状态已更新');
-      fetchPost();
-    } catch (err) {
-      message.error(err.response?.data?.message || '更新状态失败');
-    } finally {
-      setStatusLoading(false);
+  const handleSubmitComment = async () => {
+    if (!newComment.trim()) {
+      message.warning('请输入评论内容');
+      return;
     }
-  };
 
-  const openEditModal = () => {
-    const images = parseImages(post.images);
-    form.setFieldsValue({
-      title: post.title,
-      pet_type: post.pet_type,
-      description: post.description,
-      contact_phone: post.contact_phone,
-      location: post.location,
-    });
-    setEditModalOpen(true);
-  };
+    if (!user) {
+      message.warning('请先登录后再发表评论');
+      return;
+    }
 
-  const handleEdit = async (values) => {
-    setEditLoading(true);
+    setSubmitting(true);
     try {
-      const images = parseImages(post.images);
-      await api.put(`/posts/${id}`, {
-        ...values,
-        images,
+      await api.post('/comments', {
+        post_id: id,
+        content: newComment.trim()
       });
-      message.success('帖子已更新');
-      setEditModalOpen(false);
-      fetchPost();
+      message.success('评论发表成功');
+      setNewComment('');
+      fetchComments();
     } catch (err) {
-      message.error(err.response?.data?.message || '更新失败');
+      message.error(err.response?.data?.message || '发表失败');
     } finally {
-      setEditLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const parseImages = (imagesStr) => {
-    try {
-      return JSON.parse(imagesStr || '[]');
-    } catch {
-      return [];
-    }
-  };
-
-  const formatDate = (dateStr) => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  const handleAdopt = () => {
+    message.info('领养申请提交功能开发中');
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center min-h-screen">
+      <div className="flex justify-center items-center min-h-[400px]">
         <Spin size="large" />
       </div>
     );
   }
 
-  if (!post) return null;
+  if (!post) {
+    return <div className="p-16 text-center">帖子不存在或已被删除</div>;
+  }
 
-  const images = parseImages(post.images);
+  const statusColors = {
+    '待救助': 'red',
+    '已救助': 'green',
+    '已领养': 'blue',
+  };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
-      {/* Back button */}
-      <Button
-        onClick={() => navigate('/')}
-        className="mb-4"
-      >
-        ← 返回列表
-      </Button>
-
-      <Card className="shadow-md rounded-2xl">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-          <div className="flex-1">
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">{post.title}</h1>
-            <div className="flex flex-wrap items-center gap-2">
-              <Tag color={statusColors[post.status] || 'default'} className="text-sm">
-                {post.status}
-              </Tag>
-              <Tag color="orange">
-                {petTypeEmojis[post.pet_type]} {post.pet_type}
-              </Tag>
-            </div>
+    <div className="max-w-4xl mx-auto px-4 py-8">
+      <Card>
+        <div className="mb-6">
+          <div className="flex items-start justify-between mb-4">
+            <h1 className="text-2xl font-bold text-gray-800">{post.title}</h1>
+            <Tag color={statusColors[post.status]} size="large">{post.status}</Tag>
           </div>
 
-          {/* Owner actions */}
-          {isOwner && (
-            <div className="flex gap-2 flex-wrap">
-              <Button
-                icon={<EditOutlined />}
-                onClick={openEditModal}
-              >
-                编辑
-              </Button>
-              <Popconfirm
-                title="确定要删除这个帖子吗？"
-                onConfirm={handleDelete}
-                okText="确定"
-                cancelText="取消"
-                okButtonProps={{ danger: true }}
-              >
-                <Button danger icon={<DeleteOutlined />}>
-                  删除
-                </Button>
-              </Popconfirm>
-              {post.status === '待救助' && (
-                <Button
-                  type="primary"
-                  icon={<CheckCircleOutlined />}
-                  loading={statusLoading}
-                  onClick={() => handleStatusChange('已救助')}
-                  className="bg-green-500 border-green-500 hover:bg-green-600"
-                >
-                  标记为已救助
-                </Button>
-              )}
-            </div>
-          )}
+          <div className="flex flex-wrap gap-4 text-gray-500 mb-6">
+            <span>📅 {post.created_at}</span>
+            <span>👀 {post.view_count || 0} 次浏览</span>
+            <span>🐾 {post.pet_type}</span>
+            {post.location && <span>📍 {post.location}</span>}
+          </div>
         </div>
 
-        {/* Images */}
-        {images.length > 0 && (
-          <div className="mb-6">
-            <Image.PreviewGroup>
-              <div className="flex flex-wrap gap-3">
-                {images.map((img, idx) => (
-                  <Image
-                    key={idx}
-                    src={`http://localhost:3000${img}`}
-                    alt={`图片${idx + 1}`}
-                    className="rounded-lg object-cover"
-                    style={{ width: 200, height: 160, objectFit: 'cover' }}
-                    fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyBYlFiXAHMN6MQyyIP7LDiAGcwN6CgHIap1OMDo3oKCgYGBgZ+SmJqanBiTWJRYlAhVYWBgYNiZXFqUChHfAEDFdYSx"
-                  />
-                ))}
-              </div>
-            </Image.PreviewGroup>
+        <div className="mb-6">
+          <div className="aspect-video bg-orange-50 rounded-lg flex items-center justify-center mb-6">
+            <span className="text-8xl">🐾</span>
           </div>
-        )}
-
-        {/* Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 p-4 bg-gray-50 rounded-xl">
-          <div className="flex items-center gap-2 text-gray-600">
-            <UserOutlined className="text-orange-500" />
-            <span className="text-sm">发布者：<strong>{post.username}</strong></span>
-          </div>
-          <div className="flex items-center gap-2 text-gray-600">
-            <ClockCircleOutlined className="text-orange-500" />
-            <span className="text-sm">发布时间：{formatDate(post.created_at)}</span>
-          </div>
-          <div className="flex items-center gap-2 text-gray-600">
-            <PhoneOutlined className="text-orange-500" />
-            <span className="text-sm">联系电话：<strong>{post.contact_phone}</strong></span>
-          </div>
-          {post.location && (
-            <div className="flex items-center gap-2 text-gray-600">
-              <EnvironmentOutlined className="text-orange-500" />
-              <span className="text-sm">所在地址：{post.location}</span>
-            </div>
-          )}
         </div>
 
-        {/* Description */}
-        <div>
-          <h3 className="text-base font-semibold text-gray-700 mb-2">详细描述</h3>
-          <p className="text-gray-600 leading-relaxed whitespace-pre-wrap">{post.description}</p>
+        <Descriptions column={2} className="mb-6" bordered>
+          <Descriptions.Item label="宠物类型">{post.pet_type}</Descriptions.Item>
+          <Descriptions.Item label="年龄">{post.age || '未知'}</Descriptions.Item>
+          <Descriptions.Item label="性别">{post.gender || '未知'}</Descriptions.Item>
+          <Descriptions.Item label="疫苗情况">{post.vaccinated ? '已接种' : '未知'}</Descriptions.Item>
+        </Descriptions>
+
+        <div className="mb-8">
+          <h3 className="text-lg font-semibold mb-3 text-gray-700">详细介绍</h3>
+          <p className="text-gray-600 whitespace-pre-wrap leading-relaxed">{post.description}</p>
+        </div>
+
+        <div className="flex justify-center gap-4">
+          <Button type="primary" size="large" className="bg-orange-500 border-orange-500" onClick={handleAdopt} icon={<HeartOutlined />}>
+            申请领养
+          </Button>
+          <Button size="large" icon={<ShareAltOutlined />}>
+            分享
+          </Button>
         </div>
       </Card>
 
-      {/* Edit Modal */}
-      <Modal
-        title="编辑帖子"
-        open={editModalOpen}
-        onCancel={() => setEditModalOpen(false)}
-        footer={null}
-        width={600}
-      >
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleEdit}
-          size="large"
-        >
-          <Form.Item
-            label="帖子标题"
-            name="title"
-            rules={[{ required: true, message: '请输入帖子标题' }]}
-          >
-            <Input maxLength={100} showCount />
-          </Form.Item>
+      {/* 评论区 */}
+      <Card className="mt-6">
+        <h3 className="text-xl font-bold text-gray-800 mb-4">💬 评论区 ({comments.length})</h3>
 
-          <Form.Item
-            label="宠物类型"
-            name="pet_type"
-            rules={[{ required: true, message: '请选择宠物类型' }]}
-          >
-            <Select>
-              <Option value="狗狗">🐶 狗狗</Option>
-              <Option value="猫咪">🐱 猫咪</Option>
-              <Option value="其他">🐾 其他</Option>
-            </Select>
-          </Form.Item>
+        {/* 发表评论 */}
+        <div className="mb-6">
+          <TextArea
+            rows={3}
+            value={newComment}
+            onChange={(e) => setNewComment(e.target.value)}
+            placeholder={user ? "发表你的评论..." : "登录后可以发表评论"}
+            disabled={!user || submitting}
+            maxLength={500}
+          />
+          <div className="flex justify-end mt-2">
+            <Button
+              type="primary"
+              icon={<SendOutlined />}
+              onClick={handleSubmitComment}
+              loading={submitting}
+              disabled={!user || !newComment.trim()}
+              className="bg-orange-500 border-orange-500"
+            >
+              发表评论
+            </Button>
+          </div>
+        </div>
 
-          <Form.Item
-            label="详细描述"
-            name="description"
-            rules={[{ required: true, message: '请输入详细描述' }]}
-          >
-            <TextArea rows={4} maxLength={1000} showCount />
-          </Form.Item>
-
-          <Form.Item
-            label="联系电话"
-            name="contact_phone"
-            rules={[{ required: true, message: '请输入联系电话' }]}
-          >
-            <Input />
-          </Form.Item>
-
-          <Form.Item label="所在地址" name="location">
-            <Input />
-          </Form.Item>
-
-          <Form.Item>
-            <div className="flex gap-3">
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={editLoading}
-                className="bg-orange-500 border-orange-500 flex-1"
-              >
-                保存修改
-              </Button>
-              <Button onClick={() => setEditModalOpen(false)}>取消</Button>
-            </div>
-          </Form.Item>
-        </Form>
-      </Modal>
+        {/* 评论列表 */}
+        <List
+          dataSource={comments}
+          locale={{ emptyText: '暂无评论，快来抢沙发吧！' }}
+          renderItem={(comment) => (
+            <List.Item key={comment.id}>
+              <List.Item.Meta
+                avatar={<Avatar icon={<UserOutlined />} />}
+                title={
+                  <div className="flex justify-between w-full">
+                    <span className="font-medium">{comment.username}</span>
+                    <span className="text-gray-400 text-sm">{comment.created_at}</span>
+                  </div>
+                }
+                description={
+                  <p className="text-gray-700 mt-1">{comment.content}</p>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      </Card>
     </div>
   );
 };

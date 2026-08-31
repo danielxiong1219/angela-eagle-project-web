@@ -2,7 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { body, validationResult } = require('express-validator');
-const { authMiddleware, JWT_SECRET } = require('../middleware/auth');
+const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const path = require('path');
 const sqlite3 = require('sqlite3').verbose();
 
@@ -68,7 +68,7 @@ router.post(
       }
 
       const token = jwt.sign(
-        { userId: user.id, username: user.username },
+        { userId: user.id, username: user.username, role: user.role || 'user' },
         JWT_SECRET,
         { expiresIn: '7d' }
       );
@@ -76,18 +76,31 @@ router.post(
       res.json({
         message: '登录成功',
         token,
-        user: { id: user.id, username: user.username, phone: user.phone },
+        user: { id: user.id, username: user.username, phone: user.phone, role: user.role || 'user' },
       });
     });
     db.close();
   }
 );
 
-// Get user info
-router.get('/user/info', authMiddleware, (req, res) => {
+// Get current user info
+router.get('/me', authenticateToken, (req, res) => {
   const db = new sqlite3.Database(dbPath);
 
-  db.get('SELECT id, username, phone FROM users WHERE id = ?', [req.userId], (err, user) => {
+  db.get('SELECT id, username, phone, role FROM users WHERE id = ?', [req.user.id], (err, user) => {
+    if (err || !user) {
+      return res.status(404).json({ message: '用户不存在' });
+    }
+    res.json({ user });
+  });
+  db.close();
+});
+
+// Old endpoint for backward compatibility
+router.get('/user/info', authenticateToken, (req, res) => {
+  const db = new sqlite3.Database(dbPath);
+
+  db.get('SELECT id, username, phone, role FROM users WHERE id = ?', [req.user.id], (err, user) => {
     if (err || !user) {
       return res.status(404).json({ message: '用户不存在' });
     }

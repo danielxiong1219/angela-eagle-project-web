@@ -6,9 +6,14 @@ const multer = require('multer');
 
 const authRoutes = require('./routes/auth');
 const postsRoutes = require('./routes/posts');
+const adminRoutes = require('./routes/admin');
+const eventsRoutes = require('./routes/events');
+const mediaRoutes = require('./routes/media');
+const careGuidesRoutes = require('./routes/care-guides');
+const suggestionsRoutes = require('./routes/suggestions');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -66,8 +71,15 @@ app.post('/api/upload', upload.array('images', 3), (req, res) => {
 });
 
 // Routes
-app.use('/api', authRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/api/posts', postsRoutes);
+app.use('/api/adopt', require('./routes/adopt'));
+app.use('/api/comments', require('./routes/comments'));
+app.use('/api/admin', adminRoutes);
+app.use('/api/events', eventsRoutes);
+app.use('/api/media', mediaRoutes);
+app.use('/api/care-guides', careGuidesRoutes);
+app.use('/api/suggestions', suggestionsRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
